@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Brake Prompt</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zilla+Slab:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400;1,500;1,600&family=Be+Vietnam+Pro:wght@300;400;500;600;700&family=Anonymous+Pro:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+
+:root{
+  --bg:#0A0C11;
+  --ink:#ECEFF4;
+  --ink-2:#A4ADBA;
+  --ink-3:#5E6672;
+  --line:rgba(236,239,244,.12);
+  --line-2:rgba(236,239,244,.06);
+  --accent:#4FC9E0;
+  /* fixed semantics */
+  --go:#46C98E;
+  --hold:#E0A93C;
+  --abort:#E0573F;
+}
+
+html,body{height:100%;overflow:hidden;background:#0A0C11}
+body{
+  font-family:'Be Vietnam Pro',sans-serif;
+  color:var(--ink);
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+  background:radial-gradient(130% 86% at 50% -14%, #12161F 0%, #0A0C11 58%);
+}
+
+#stage{
+  position:absolute; top:50%; left:50%;
+  width:1280px; height:720px;
+  transform:translate(-50%,-50%);
+  transform-origin:center center;
+}
+
+/* ---------- corner reticle ticks (subtle HUD frame) ---------- */
+.rc{position:absolute; width:16px; height:16px; z-index:25; pointer-events:none; opacity:.85}
+.rc.tl{top:34px; left:34px; border-left:1.5px solid var(--line); border-top:1.5px solid var(--line)}
+.rc.tr{top:34px; right:34px; border-right:1.5px solid var(--line); border-top:1.5px solid var(--line)}
+.rc.bl{bottom:34px; left:34px; border-left:1.5px solid var(--line); border-bottom:1.5px solid var(--line)}
+
+/* ---------- chrome: nav + counter ---------- */
+.nav{
+  position:absolute; left:60px; top:50%; transform:translateY(-50%);
+  z-index:30; display:flex; flex-direction:column; gap:23px;
+}
+.nav::before{content:""; position:absolute; left:5px; top:5px; bottom:5px; width:1px; background:var(--line-2)}
+.nitem{display:flex; align-items:center; gap:15px; height:11px; position:relative; cursor:pointer}
+.ndot{
+  width:11px; height:11px; border-radius:50%;
+  border:1.6px solid var(--ink-3); background:var(--bg);
+  flex:none; opacity:.5; box-sizing:border-box;
+  transition:all .5s cubic-bezier(.4,0,.1,1);
+}
+.nitem.done .ndot{background:var(--ink-3); border-color:var(--ink-3); opacity:.4}
+.nitem.todo .ndot{opacity:.28}
+.nitem.active .ndot{
+  border-color:currentColor; background:currentColor; opacity:1;
+  box-shadow:0 0 0 4px color-mix(in srgb, currentColor 16%, transparent), 0 0 15px -1px currentColor;
+  transform:scale(1.16);
+}
+.nlabel{
+  font-family:'Anonymous Pro',monospace; font-size:12px; font-weight:700;
+  letter-spacing:.2em; text-transform:uppercase;
+  color:var(--ink-3); opacity:.5; white-space:nowrap;
+  transition:color .5s, opacity .5s;
+}
+.nitem.active .nlabel{color:var(--ink); opacity:1}
+
+.counter{
+  position:absolute; top:40px; right:52px; z-index:30;
+  font-family:'Anonymous Pro',monospace; font-size:14px; font-weight:400;
+  letter-spacing:.16em; color:var(--ink-3);
+}
+.counter b{color:var(--ink-2); font-weight:700}
+
+/* ---------- slides ---------- */
+.slide{
+  position:absolute; inset:0;
+  display:flex; flex-direction:column; justify-content:center;
+  padding:74px 92px 74px 236px;
+  opacity:0; transform:translateY(10px); pointer-events:none;
+  transition:opacity .55s ease, transform .55s ease;
+}
+.slide.active{opacity:1; transform:none; pointer-events:auto}
+.wrap{width:100%; max-width:1016px; margin:0 auto}
+.wrap.center{text-align:center}
+
+/* ---------- type ---------- */
+.kicker{
+  display:flex; align-items:center; gap:13px;
+  font-family:'Anonymous Pro',monospace; font-size:13px; font-weight:700;
+  letter-spacing:.26em; text-transform:uppercase;
+  color:var(--accent); margin-bottom:28px;
+}
+.kicker::before{content:""; width:24px; height:2px; background:var(--accent); border-radius:2px; box-shadow:0 0 11px -1px var(--accent); flex:none}
+.kicker.center{justify-content:center}
+
+h1{
+  font-family:'Zilla Slab',serif; font-weight:600;
+  font-size:58px; line-height:1.12; letter-spacing:-.012em; color:var(--ink);
+}
+h1.big{font-size:66px; line-height:1.1}
+h1 .em{font-style:italic; font-weight:600; color:var(--accent)}
+.title{
+  font-family:'Zilla Slab',serif; font-weight:600;
+  font-size:40px; line-height:1.14; letter-spacing:-.01em; color:var(--ink);
+}
+.title .em{font-style:italic; color:var(--accent)}
+.lead{
+  font-family:'Be Vietnam Pro',sans-serif; font-weight:300;
+  font-size:20px; line-height:1.55; color:var(--ink-2); max-width:660px;
+}
+.tag{
+  font-family:'Anonymous Pro',monospace; font-size:12.5px; font-weight:700;
+  letter-spacing:.16em; text-transform:uppercase; color:var(--ink-3);
+}
+.tag.acc{color:var(--accent)}
+.note{font-family:'Anonymous Pro',monospace; font-size:13px; letter-spacing:.04em; color:var(--ink-3); line-height:1.5}
+.bignum{font-family:'Zilla Slab',serif; font-weight:600; line-height:1; letter-spacing:-.02em}
+
+/* ---------- rule segment indicator (the four brakes) ---------- */
+.segs{display:inline-flex; gap:5px; margin-left:6px}
+.seg{width:15px; height:3px; border-radius:2px; background:var(--ink-3); opacity:.3}
+.seg.on{background:currentColor; opacity:1; box-shadow:0 0 8px -1px currentColor}
+
+/* ---------- status pills ---------- */
+.pill{
+  display:inline-flex; align-items:center; gap:8px;
+  font-family:'Anonymous Pro',monospace; font-size:12px; font-weight:700;
+  letter-spacing:.16em; text-transform:uppercase;
+  padding:6px 13px; border-radius:30px; border:1.4px solid currentColor;
+  line-height:1;
+}
+.pill::before{content:""; width:7px; height:7px; border-radius:50%; background:currentColor; box-shadow:0 0 9px -1px currentColor}
+.pill.go{color:var(--go)}
+.pill.hold{color:var(--hold)}
+.pill.abort{color:var(--abort)}
+
+/* ---------- panel ---------- */
+.panel{border:1px solid var(--line); border-radius:14px; background:rgba(236,239,244,.02)}
+
+/* ---------- prompt ---------- */
+.prompt{
+  position:relative; max-width:880px;
+  border:1px solid var(--line); border-radius:16px;
+  background:rgba(236,239,244,.022);
+  padding:34px 40px 36px;
+}
+.prompt::before{content:""; position:absolute; left:0; top:22px; bottom:22px; width:2px; border-radius:2px; background:var(--accent); box-shadow:0 0 14px -2px var(--accent)}
+.ptab{
+  position:absolute; top:-10px; left:30px; background:var(--bg); padding:0 11px;
+  font-family:'Anonymous Pro',monospace; font-size:11px; font-weight:700;
+  letter-spacing:.24em; color:var(--accent);
+}
+.prompt p{
+  font-family:'Anonymous Pro',monospace; font-weight:400;
+  font-size:20px; line-height:1.8; color:#D3D9E2;
+}
+.prompt p + p{margin-top:15px}
+.var{color:var(--accent); font-weight:700; background:color-mix(in srgb, var(--accent) 13%, transparent); padding:2px 7px; border-radius:5px; box-shadow:inset 0 0 0 1px color-mix(in srgb, var(--accent) 36%, transparent)}
+.hl{color:#FFFFFF; font-weight:400; background:color-mix(in srgb, var(--accent) 20%, transparent); box-shadow:inset 0 -2px 0 0 var(--accent); padding:2px 5px; border-radius:4px}
+
+/* ---------- reveals ---------- */
+.fade{opacity:0; transform:translateY(9px); transition:opacity .5s ease, transform .5s ease}
+.fade.on{opacity:1; transform:none}
+.slide.recap .fade.on{opacity:.3}
+.slide.recap .fade.cur{opacity:1}
+
+/* ---------- helpers ---------- */
+.row{display:flex; align-items:center}
+.col{display:flex; flex-direction:column}
+.chev{display:inline-block; width:10px; height:10px; border-right:2px solid var(--accent); border-top:2px solid var(--accent); transform:rotate(45deg)}
+.logoplate{
+  width:62px; height:62px; border-radius:15px; background:#F2EEE6; flex:none;
+  display:flex; align-items:center; justify-content:center; overflow:hidden;
+  box-shadow:0 6px 20px -10px rgba(0,0,0,.7);
+}
+.logoplate img{width:100%; height:100%; object-fit:cover}
+.cr{font-family:'Anonymous Pro',monospace; font-size:15px; color:var(--ink-2); line-height:1.4}
+.ck{flex:none; margin-top:1px}
+.pcard{border:1px solid var(--line); border-radius:13px; background:rgba(236,239,244,.02); padding:18px 16px 16px; display:flex; flex-direction:column; align-items:center; gap:13px}
+.pcard .ph{font-family:'Anonymous Pro',monospace; font-size:11.5px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--accent); text-align:center; line-height:1.3; min-height:32px; display:flex; align-items:center; justify-content:center}
+/* spec sheet (template) */
+.spec{position:relative; border:1px solid var(--line); border-radius:16px; background:rgba(236,239,244,.022); padding:26px 36px 28px}
+.spec::before{content:""; position:absolute; left:0; top:22px; bottom:22px; width:2px; border-radius:2px; background:var(--accent); box-shadow:0 0 14px -2px var(--accent)}
+.specgrid{display:grid; grid-template-columns:1fr 1fr; gap:8px 46px}
+.sec{margin-bottom:13px}
+.slbl{font-family:'Anonymous Pro',monospace; font-size:12.5px; font-weight:700; letter-spacing:.15em; text-transform:uppercase; margin-bottom:6px}
+.sbody{font-family:'Anonymous Pro',monospace; font-size:15.5px; line-height:1.6; color:var(--ink-2)}
+.spec .var{font-size:14px; padding:1px 6px; font-weight:400}
+.scroll{overflow-y:auto; overflow-x:hidden; scrollbar-width:thin; scrollbar-color:color-mix(in srgb,var(--accent) 55%,transparent) transparent}
+.scroll::-webkit-scrollbar{width:8px}
+.scroll::-webkit-scrollbar-track{background:transparent}
+.scroll::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--accent) 42%,transparent); border-radius:8px}
+.scroll::-webkit-scrollbar-thumb:hover{background:color-mix(in srgb,var(--accent) 68%,transparent)}
+.slide.tall{padding-top:48px; padding-bottom:40px}
+/* recap */
+.rt{width:20px; height:2px; border-radius:2px; background:var(--accent); box-shadow:0 0 10px -1px var(--accent); flex:none}
+.rtx{font-family:'Zilla Slab',serif; font-size:24px; color:var(--ink); letter-spacing:-.005em; line-height:1.3}
+</style>
+</head>
+<body>
+<div id="stage">
+
+  <span class="rc tl"></span><span class="rc tr"></span><span class="rc bl"></span>
+  <nav class="nav" id="nav"></nav>
+  <div class="counter"><b id="cnum">01</b> / <span id="ctot">15</span></div>
+
+  <!-- ============ 3 · NO BRAKES : you were the brake ============ -->
+  <section class="slide" data-ch="0">
+    <div class="wrap">
+      <div class="kicker">Who stops it?</div>
+      <h1>You used to be the <span class="em">brake</span>.</h1>
+
+      <div class="row" style="margin-top:54px; justify-content:center; align-items:stretch; gap:0">
+        <!-- small task : you in the loop -->
+        <div class="col" style="align-items:center; gap:18px; width:392px">
+          <span class="tag" style="color:var(--ink-3)">Small&nbsp;task</span>
+          <svg viewBox="0 0 360 150" style="width:330px; display:block">
+            <defs>
+              <marker id="ahn" markerWidth="11" markerHeight="11" refX="8" refY="5" orient="auto"><path d="M1,1 L9,5 L1,9" fill="none" stroke="var(--ink-2)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></marker>
+            </defs>
+            <circle cx="66" cy="70" r="24" fill="none" stroke="var(--ink-2)" stroke-width="1.8"/>
+            <text x="66" y="75" text-anchor="middle" font-family="Anonymous Pro" font-size="13" font-weight="700" letter-spacing="1" fill="var(--ink-2)">YOU</text>
+            <rect x="248" y="44" width="62" height="52" rx="11" fill="none" stroke="var(--ink-2)" stroke-width="1.8"/>
+            <text x="279" y="75" text-anchor="middle" font-family="Anonymous Pro" font-size="13" font-weight="700" letter-spacing="1" fill="var(--ink-2)">AI</text>
+            <path d="M96 56 C 150 30, 200 30, 244 52" fill="none" stroke="var(--ink-2)" stroke-width="1.8" marker-end="url(#ahn)"/>
+            <path d="M244 88 C 200 110, 150 110, 98 86" fill="none" stroke="var(--ink-2)" stroke-width="1.8" marker-end="url(#ahn)"/>
+            <text x="171" y="129" text-anchor="middle" font-family="Anonymous Pro" font-size="12" font-weight="700" letter-spacing="2" fill="var(--ink-3)">CHECK EVERY STEP</text>
+          </svg>
+        </div>
+
+        <span style="width:1px; background:var(--line); align-self:stretch; margin:6px 0"></span>
+
+        <!-- long task : it runs alone -->
+        <div class="col" style="align-items:center; gap:18px; width:476px">
+          <span class="tag" style="color:var(--hold)">Long&nbsp;task</span>
+          <svg viewBox="0 0 460 150" style="width:430px; display:block">
+            <line x1="34" y1="70" x2="330" y2="70" stroke="var(--accent)" stroke-width="3"/>
+            <g fill="var(--accent)">
+              <circle cx="34" cy="70" r="5.5"/><circle cx="108" cy="70" r="5.5"/><circle cx="182" cy="70" r="5.5"/><circle cx="256" cy="70" r="5.5"/><circle cx="330" cy="70" r="5.5"/>
+            </g>
+            <line x1="330" y1="70" x2="398" y2="70" stroke="var(--accent)" stroke-width="2.4" stroke-dasharray="2 8" stroke-linecap="round"/>
+            <!-- invented-ending flag -->
+            <line x1="404" y1="32" x2="404" y2="98" stroke="var(--accent)" stroke-width="2"/>
+            <path d="M404 34 L 454 51 L 404 68 Z" fill="var(--accent)"/>
+            <text x="419" y="57" text-anchor="middle" font-family="Zilla Slab" font-size="19" font-weight="700" fill="#0A0C11">?</text>
+            <text x="200" y="129" text-anchor="middle" font-family="Anonymous Pro" font-size="12" font-weight="700" letter-spacing="2" fill="var(--accent)">IT INVENTS THE ENDING</text>
+          </svg>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 4 · NO BRAKES : the bad version ============ -->
+  <section class="slide" data-ch="0">
+    <div class="wrap">
+      <div class="kicker">The bad version</div>
+      <div class="title" style="margin-bottom:30px">Feels normal. Has no <span class="em">brakes</span>.</div>
+
+      <div class="row" style="gap:34px; align-items:stretch">
+        <div class="prompt" style="flex:1; max-width:560px; align-self:center">
+          <span class="ptab">PROMPT</span>
+          <p>Review the vendor contracts in this folder and create a summary of the <span class="hl">biggest risks</span>.</p>
+          <p><span class="hl">Keep going until</span> the summary is <span class="hl">good</span>.</p>
+        </div>
+
+        <div class="panel" style="width:368px; padding:24px 28px; border-style:dashed; border-color:color-mix(in srgb,var(--accent) 34%,var(--line)); background:color-mix(in srgb,var(--accent) 5%,transparent)">
+          <div class="tag acc" style="margin-bottom:18px">Left&nbsp;unsaid</div>
+          <div class="col" style="gap:13px; font-family:'Anonymous Pro',monospace; font-size:14.5px; color:var(--ink-2); line-height:1.3">
+            <div class="row" style="gap:11px"><span style="color:var(--accent); font-weight:700">?</span> Where does the summary go</div>
+            <div class="row" style="gap:11px"><span style="color:var(--accent); font-weight:700">?</span> What counts as a risk</div>
+            <div class="row" style="gap:11px"><span style="color:var(--accent); font-weight:700">?</span> How many to read</div>
+            <div class="row" style="gap:11px"><span style="color:var(--accent); font-weight:700">?</span> Cite its sources</div>
+            <div class="row" style="gap:11px"><span style="color:var(--accent); font-weight:700">?</span> Stop if one's missing</div>
+            <div class="row" style="gap:11px"><span style="color:var(--accent); font-weight:700">?</span> When is it ever &ldquo;good&rdquo;</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 5 · PLAN FIRST : pre-flight interview ============ -->
+  <section class="slide tall" data-ch="1">
+    <div class="wrap">
+      <div class="kicker">Plan it before you run it</div>
+      <div class="title" style="margin-bottom:20px">Make the AI design the <span class="em">brake</span>.</div>
+      <div class="prompt" style="max-width:944px; padding:26px 40px 26px">
+        <span class="ptab">PRE-FLIGHT</span>
+        <div class="scroll" style="max-height:454px; padding-right:14px">
+          <p style="font-size:18px; line-height:1.6">We're going to plan this task before running it. Help me design a clear Task Plan for the following.</p>
+          <p style="font-size:18px; line-height:1.6">The task I want to run is: <span class="var">[describe the task]</span><br>
+          The inputs are: <span class="var">[the folder, files, apps, or sources]</span><br>
+          The rough output I want is: <span class="var">[describe the final output]</span></p>
+          <p style="font-size:18px; line-height:1.6"><span class="hl">Ask me eight questions, one at a time.</span> Ensure each answer informs the next question you ask.</p>
+          <p style="font-size:18px; line-height:1.6">Then propose a Task Plan with these sections:<br>
+          1. <b style="color:var(--accent);font-weight:700">Destination:</b> what to create or update, and where it goes.<br>
+          2. <b style="color:var(--accent);font-weight:700">Pass criteria:</b> 5 to 8 yes-or-no checks that define success.<br>
+          3. <b style="color:var(--accent);font-weight:700">Proof required:</b> the evidence or tables you'll show so I can verify fast.<br>
+          4. <b style="color:var(--accent);font-weight:700">Limits:</b> the number of attempts you'll make before stopping.<br>
+          5. <b style="color:var(--accent);font-weight:700">Exit conditions:</b> the situations where you'll stop and check with me.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 6 · PLAN FIRST : let it write the run prompt ============ -->
+  <section class="slide" data-ch="1">
+    <div class="wrap">
+      <div class="kicker">Then hand it back</div>
+      <div class="title" style="margin-bottom:38px">Don't write, <span class="em">edit</span>.</div>
+
+      <div class="prompt" style="max-width:880px">
+        <span class="ptab">PROMPT</span>
+        <p style="font-size:23px; line-height:1.7">Based on the plan we agreed on, <span class="hl">write the final task prompt</span>. Make it specific and information-dense.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 7 · THE FOUR : overview system diagram ============ -->
+  <section class="slide" data-ch="2" data-acc="#DCD3C2">
+    <div class="wrap">
+      <div class="kicker">The flight plan</div>
+      <h1 style="margin-bottom:14px">Four brakes before you <span class="em">launch</span>.</h1>
+
+      <svg viewBox="0 0 960 270" style="width:100%; max-width:946px; margin-top:18px; display:block">
+        <defs>
+          <marker id="endc" markerWidth="13" markerHeight="13" refX="4" refY="6" orient="auto"><path d="M2,2 L11,6 L2,10" fill="none" stroke="var(--ink-2)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>
+        </defs>
+        <!-- baseline -->
+        <line x1="56" y1="150" x2="884" y2="150" stroke="var(--line)" stroke-width="2"/>
+        <line x1="884" y1="150" x2="912" y2="150" stroke="var(--line)" stroke-width="2" marker-end="url(#endc)"/>
+        <!-- launch -->
+        <circle cx="56" cy="150" r="6.5" fill="var(--ink-2)"/>
+        <text x="56" y="182" text-anchor="middle" font-family="Anonymous Pro" font-size="12" font-weight="700" letter-spacing="1.5" fill="var(--ink-3)">LAUNCH</text>
+        <!-- end -->
+        <text x="912" y="128" text-anchor="end" font-family="Anonymous Pro" font-size="12.5" font-weight="700" letter-spacing="1.8" fill="var(--ink-2)">BACK TO YOU</text>
+
+        <!-- gates -->
+        <g>
+          <!-- 1 destination -->
+          <line x1="232" y1="104" x2="232" y2="196" stroke="#5B9DF9" stroke-width="3.2" stroke-linecap="round"/>
+          <circle cx="232" cy="150" r="6.5" fill="#5B9DF9"/>
+          <text x="232" y="92" text-anchor="middle" font-family="Anonymous Pro" font-size="12" font-weight="700" fill="#5B9DF9">01</text>
+          <text x="232" y="222" text-anchor="middle" font-family="Anonymous Pro" font-size="14.5" font-weight="700" letter-spacing="1" fill="#5B9DF9">DESTINATION</text>
+          <text x="232" y="243" text-anchor="middle" font-family="Anonymous Pro" font-size="11" font-weight="700" letter-spacing="2" fill="var(--ink-3)">WHERE IT LANDS</text>
+          <!-- 2 pass -->
+          <line x1="420" y1="104" x2="420" y2="196" stroke="#46C98E" stroke-width="3.2" stroke-linecap="round"/>
+          <circle cx="420" cy="150" r="6.5" fill="#46C98E"/>
+          <text x="420" y="92" text-anchor="middle" font-family="Anonymous Pro" font-size="12" font-weight="700" fill="#46C98E">02</text>
+          <text x="420" y="222" text-anchor="middle" font-family="Anonymous Pro" font-size="14.5" font-weight="700" letter-spacing="1" fill="#46C98E">PASS</text>
+          <text x="420" y="243" text-anchor="middle" font-family="Anonymous Pro" font-size="11" font-weight="700" letter-spacing="2" fill="var(--ink-3)">GO &middot; NO-GO</text>
+          <!-- 3 proof -->
+          <line x1="608" y1="104" x2="608" y2="196" stroke="#A98BFA" stroke-width="3.2" stroke-linecap="round"/>
+          <circle cx="608" cy="150" r="6.5" fill="#A98BFA"/>
+          <text x="608" y="92" text-anchor="middle" font-family="Anonymous Pro" font-size="12" font-weight="700" fill="#A98BFA">03</text>
+          <text x="608" y="222" text-anchor="middle" font-family="Anonymous Pro" font-size="14.5" font-weight="700" letter-spacing="1" fill="#A98BFA">PROOF</text>
+          <text x="608" y="243" text-anchor="middle" font-family="Anonymous Pro" font-size="11" font-weight="700" letter-spacing="2" fill="var(--ink-3)">THE RECEIPTS</text>
+          <!-- 4 stop -->
+          <line x1="796" y1="104" x2="796" y2="196" stroke="#E0573F" stroke-width="3.2" stroke-linecap="round"/>
+          <circle cx="796" cy="150" r="6.5" fill="#E0573F"/>
+          <text x="796" y="92" text-anchor="middle" font-family="Anonymous Pro" font-size="12" font-weight="700" fill="#E0573F">04</text>
+          <text x="796" y="222" text-anchor="middle" font-family="Anonymous Pro" font-size="14.5" font-weight="700" letter-spacing="1" fill="#E0573F">STOP</text>
+          <text x="796" y="243" text-anchor="middle" font-family="Anonymous Pro" font-size="11" font-weight="700" letter-spacing="2" fill="var(--ink-3)">WHEN TO ABORT</text>
+        </g>
+      </svg>
+    </div>
+  </section>
+
+  <!-- ============ 8 · RULE 1 : DESTINATION ============ -->
+  <section class="slide" data-ch="2" data-acc="#5B9DF9">
+    <div class="wrap">
+      <div class="kicker">Brake one &middot; Destination <span class="segs"><span class="seg on"></span><span class="seg"></span><span class="seg"></span><span class="seg"></span></span></div>
+      <div class="title" style="margin-bottom:36px">Where does the work <span class="em">land</span>?</div>
+
+      <div class="col" style="gap:16px; max-width:760px">
+        <div class="panel row" style="padding:17px 24px; gap:18px; align-items:center">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>
+          <span style="font-family:'Anonymous Pro',monospace; font-size:18px; color:var(--ink)">vendor_risk_summary.md</span>
+          <span style="flex:1"></span>
+          <span class="tag acc">in&nbsp;/outputs</span>
+        </div>
+        <div class="panel row" style="padding:17px 24px; gap:18px; align-items:center">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="10" y1="4" x2="10" y2="20"/></svg>
+          <span style="font-family:'Anonymous Pro',monospace; font-size:18px; color:var(--ink)">renewal_tracker.xlsx</span>
+          <span style="flex:1"></span>
+          <span class="tag acc">tab&nbsp;&middot;&nbsp;AI&nbsp;Draft</span>
+        </div>
+        <div class="panel row" style="padding:15px 24px; gap:18px; align-items:center">
+          <span class="logoplate" style="width:44px;height:44px;border-radius:11px"><img src="logos/gmail.png" alt="" style="object-fit:contain; padding:9px"></span>
+          <span style="font-family:'Anonymous Pro',monospace; font-size:18px; color:var(--ink)">Gmail drafts</span>
+          <span style="flex:1"></span>
+          <span class="row" style="gap:8px; color:var(--ink-3)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="11" width="15" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span class="tag" style="color:var(--ink-3)">review&nbsp;&amp;&nbsp;send</span></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 9 · RULE 2 : PASSING CRITERIA ============ -->
+  <section class="slide" data-ch="2" data-acc="#46C98E">
+    <div class="wrap">
+      <div class="kicker">Brake two &middot; Passing criteria <span class="segs"><span class="seg"></span><span class="seg on"></span><span class="seg"></span><span class="seg"></span></span></div>
+      <div class="title" style="margin-bottom:34px">Not &ldquo;good.&rdquo; <span class="em">Yes or no.</span></div>
+
+      <div class="row" style="gap:22px; align-items:stretch">
+        <!-- BAD : vague -->
+        <div class="panel col" style="width:362px; padding:24px 28px; gap:18px; border-color:color-mix(in srgb,var(--abort) 30%,var(--line))">
+          <span class="tag" style="color:var(--abort); letter-spacing:.18em">Vague&nbsp;&#10007;</span>
+          <div class="col" style="gap:17px">
+            <div class="row" style="gap:13px; align-items:center"><span style="color:var(--abort); font-size:15px">&#10007;</span><span class="cr" style="color:var(--ink-2)">Make it good</span></div>
+            <div class="row" style="gap:13px; align-items:center"><span style="color:var(--abort); font-size:15px">&#10007;</span><span class="cr" style="color:var(--ink-2)">Make it useful</span></div>
+            <div class="row" style="gap:13px; align-items:center"><span style="color:var(--abort); font-size:15px">&#10007;</span><span class="cr" style="color:var(--ink-2)">Make it accurate</span></div>
+            <div class="row" style="gap:13px; align-items:center"><span style="color:var(--abort); font-size:15px">&#10007;</span><span class="cr" style="color:var(--ink-2)">Make it professional</span></div>
+          </div>
+        </div>
+        <!-- GOOD : binary -->
+        <div class="panel col" style="flex:1; padding:24px 30px; gap:18px; position:relative; border-color:color-mix(in srgb,var(--accent) 42%,var(--line))">
+          <span class="pill go" style="position:absolute; top:-13px; left:28px; background:var(--bg)">Go / No-go</span>
+          <div class="col" style="gap:17px">
+            <div class="row" style="gap:14px; align-items:flex-start"><svg class="ck" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M8 12.5l2.5 2.5L16 9"/></svg><span class="cr">The file exists at outputs/vendor_risk_summary.md</span></div>
+            <div class="row" style="gap:14px; align-items:flex-start"><svg class="ck" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M8 12.5l2.5 2.5L16 9"/></svg><span class="cr">Every contract appears in the coverage table</span></div>
+            <div class="row" style="gap:14px; align-items:flex-start"><svg class="ck" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M8 12.5l2.5 2.5L16 9"/></svg><span class="cr">Every high-risk claim cites its source</span></div>
+            <div class="row" style="gap:14px; align-items:flex-start"><svg class="ck" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="M8 12.5l2.5 2.5L16 9"/></svg><span class="cr">Missing value? It says &ldquo;not found,&rdquo; not a guess</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 10 · RULE 3 : PROOF ============ -->
+  <section class="slide" data-ch="2" data-acc="#A98BFA">
+    <div class="wrap">
+      <div class="kicker">Brake three &middot; Proof <span class="segs"><span class="seg"></span><span class="seg"></span><span class="seg on"></span><span class="seg"></span></span></div>
+      <div class="title" style="margin-bottom:34px">Not a summary. A <span class="em">receipt</span>.</div>
+
+      <div class="row" style="gap:14px; align-items:stretch">
+        <!-- coverage -->
+        <div class="pcard" style="flex:1">
+          <span class="ph">Coverage<br>table</span>
+          <svg viewBox="0 0 132 74" style="width:100%;max-width:140px">
+            <rect x="4" y="6" width="124" height="62" rx="7" fill="none" stroke="var(--line)" stroke-width="1.3"/>
+            <line x1="90" y1="6" x2="90" y2="68" stroke="var(--line)" stroke-width="1.1"/>
+            <line x1="4" y1="27" x2="128" y2="27" stroke="var(--line-2)" stroke-width="1"/>
+            <line x1="4" y1="48" x2="128" y2="48" stroke="var(--line-2)" stroke-width="1"/>
+            <rect x="14" y="13" width="58" height="6" rx="3" fill="var(--ink-3)"/>
+            <rect x="14" y="34" width="58" height="6" rx="3" fill="var(--ink-3)"/>
+            <rect x="14" y="55" width="58" height="6" rx="3" fill="var(--ink-3)"/>
+            <text x="109" y="20" text-anchor="middle" font-family="Anonymous Pro" font-size="13" fill="var(--accent)">&#10003;</text>
+            <text x="109" y="41" text-anchor="middle" font-family="Anonymous Pro" font-size="13" fill="var(--accent)">&#10003;</text>
+            <text x="109" y="62" text-anchor="middle" font-family="Anonymous Pro" font-size="13" fill="var(--accent)">&#10003;</text>
+          </svg>
+        </div>
+        <!-- evidence -->
+        <div class="pcard" style="flex:1">
+          <span class="ph">Evidence<br>table</span>
+          <svg viewBox="0 0 132 74" style="width:100%;max-width:140px">
+            <g>
+              <rect x="10" y="14" width="66" height="7" rx="3.5" fill="var(--ink-3)"/>
+              <rect x="90" y="13" width="30" height="11" rx="3" fill="color-mix(in srgb,var(--accent) 22%,transparent)" stroke="var(--accent)" stroke-width="1"/>
+              <rect x="10" y="34" width="66" height="7" rx="3.5" fill="var(--ink-3)"/>
+              <rect x="90" y="33" width="30" height="11" rx="3" fill="color-mix(in srgb,var(--accent) 22%,transparent)" stroke="var(--accent)" stroke-width="1"/>
+              <rect x="10" y="54" width="66" height="7" rx="3.5" fill="var(--ink-3)"/>
+              <rect x="90" y="53" width="30" height="11" rx="3" fill="color-mix(in srgb,var(--accent) 22%,transparent)" stroke="var(--accent)" stroke-width="1"/>
+            </g>
+          </svg>
+        </div>
+        <!-- skipped -->
+        <div class="pcard" style="flex:1">
+          <span class="ph">Skipped<br>items</span>
+          <svg viewBox="0 0 132 74" style="width:100%;max-width:140px">
+            <g>
+              <rect x="16" y="14" width="100" height="7" rx="3.5" fill="var(--ink-3)"/>
+              <line x1="12" y1="17.5" x2="120" y2="17.5" stroke="var(--accent)" stroke-width="2"/>
+              <rect x="16" y="34" width="100" height="7" rx="3.5" fill="var(--ink-3)"/>
+              <line x1="12" y1="37.5" x2="120" y2="37.5" stroke="var(--accent)" stroke-width="2"/>
+              <rect x="16" y="54" width="100" height="7" rx="3.5" fill="var(--ink-3)"/>
+              <line x1="12" y1="57.5" x2="120" y2="57.5" stroke="var(--accent)" stroke-width="2"/>
+            </g>
+          </svg>
+        </div>
+        <!-- assumptions -->
+        <div class="pcard" style="flex:1">
+          <span class="ph">Assumptions</span>
+          <svg viewBox="0 0 132 74" style="width:100%;max-width:140px">
+            <text x="14" y="21" font-family="Anonymous Pro" font-size="15" font-weight="700" fill="var(--accent)">&#8776;</text>
+            <line x1="34" y1="17.5" x2="118" y2="17.5" stroke="var(--ink-3)" stroke-width="6" stroke-linecap="round" stroke-dasharray="3 7"/>
+            <text x="14" y="42" font-family="Anonymous Pro" font-size="15" font-weight="700" fill="var(--accent)">&#8776;</text>
+            <line x1="34" y1="38.5" x2="118" y2="38.5" stroke="var(--ink-3)" stroke-width="6" stroke-linecap="round" stroke-dasharray="3 7"/>
+            <text x="14" y="63" font-family="Anonymous Pro" font-size="15" font-weight="700" fill="var(--accent)">&#8776;</text>
+            <line x1="34" y1="59.5" x2="118" y2="59.5" stroke="var(--ink-3)" stroke-width="6" stroke-linecap="round" stroke-dasharray="3 7"/>
+          </svg>
+        </div>
+        <!-- pass / fail -->
+        <div class="pcard" style="flex:1">
+          <span class="ph">Pass / fail<br>checklist</span>
+          <svg viewBox="0 0 132 74" style="width:100%;max-width:140px">
+            <rect x="12" y="14" width="80" height="7" rx="3.5" fill="var(--ink-3)"/>
+            <text x="112" y="21" text-anchor="middle" font-family="Anonymous Pro" font-size="14" fill="var(--go)">&#10003;</text>
+            <rect x="12" y="34" width="80" height="7" rx="3.5" fill="var(--ink-3)"/>
+            <text x="112" y="41" text-anchor="middle" font-family="Anonymous Pro" font-size="14" fill="var(--go)">&#10003;</text>
+            <rect x="12" y="54" width="80" height="7" rx="3.5" fill="var(--ink-3)"/>
+            <text x="112" y="61" text-anchor="middle" font-family="Anonymous Pro" font-size="14" fill="var(--abort)">&#10007;</text>
+          </svg>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 11 · RULE 4 : STOP RULES ============ -->
+  <section class="slide" data-ch="2" data-acc="#E0573F">
+    <div class="wrap">
+      <div class="kicker">Brake four &middot; Stop rules <span class="segs"><span class="seg"></span><span class="seg"></span><span class="seg"></span><span class="seg on"></span></span></div>
+      <div class="title" style="margin-bottom:34px">Tell it when to <span class="em">stop</span>.</div>
+
+      <div class="row" style="gap:18px; align-items:stretch">
+        <!-- attempt cap -->
+        <div class="panel col" style="flex:1; padding:24px 24px 22px; gap:18px">
+          <span class="tag acc">Attempt&nbsp;cap</span>
+          <svg viewBox="0 0 260 60" style="width:100%">
+            <circle cx="24" cy="30" r="8" fill="var(--accent)"/><circle cx="54" cy="30" r="8" fill="var(--accent)"/><circle cx="84" cy="30" r="8" fill="var(--accent)"/>
+            <line x1="100" y1="30" x2="150" y2="30" stroke="var(--ink-3)" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round"/>
+            <rect x="158" y="11" width="86" height="38" rx="8" fill="none" stroke="var(--accent)" stroke-width="2"/>
+            <text x="201" y="35.5" text-anchor="middle" font-family="Anonymous Pro" font-size="14" font-weight="700" letter-spacing="2" fill="var(--accent)">STOP</text>
+          </svg>
+          <span class="note" style="color:var(--ink-2)">Up to three tries.</span>
+        </div>
+        <!-- missing context -->
+        <div class="panel col" style="flex:1; padding:24px 24px 22px; gap:18px">
+          <span class="tag acc">Missing&nbsp;context</span>
+          <svg viewBox="0 0 260 60" style="width:100%">
+            <rect x="14" y="12" width="34" height="38" rx="4" fill="none" stroke="var(--ink-3)" stroke-width="1.8"/>
+            <text x="31" y="37" text-anchor="middle" font-family="Zilla Slab" font-size="20" font-weight="700" fill="var(--accent)">?</text>
+            <line x1="64" y1="31" x2="104" y2="31" stroke="var(--ink-3)" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round"/>
+            <line x1="118" y1="14" x2="118" y2="48" stroke="var(--accent)" stroke-width="5" stroke-linecap="round"/>
+            <line x1="132" y1="14" x2="132" y2="48" stroke="var(--accent)" stroke-width="5" stroke-linecap="round"/>
+            <line x1="148" y1="31" x2="188" y2="31" stroke="var(--ink-3)" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round"/>
+            <rect x="196" y="16" width="56" height="30" rx="7" fill="none" stroke="var(--accent)" stroke-width="2"/>
+            <text x="224" y="35.5" text-anchor="middle" font-family="Anonymous Pro" font-size="12.5" font-weight="700" letter-spacing="1.5" fill="var(--accent)">ASK</text>
+          </svg>
+          <span class="note" style="color:var(--ink-2)">A file or app is missing.</span>
+        </div>
+        <!-- high stakes -->
+        <div class="panel col" style="flex:1; padding:24px 24px 22px; gap:18px; border-color:color-mix(in srgb,var(--accent) 38%,var(--line))">
+          <span class="tag acc">High&nbsp;stakes</span>
+          <svg viewBox="0 0 260 60" style="width:100%">
+            <rect x="20" y="9" width="68" height="44" rx="5" fill="none" stroke="var(--ink-3)" stroke-width="1.8"/>
+            <line x1="30" y1="22" x2="78" y2="22" stroke="var(--ink-3)" stroke-width="3" stroke-linecap="round"/>
+            <line x1="30" y1="31" x2="78" y2="31" stroke="var(--accent)" stroke-width="3" stroke-linecap="round"/>
+            <line x1="30" y1="40" x2="62" y2="40" stroke="var(--ink-3)" stroke-width="3" stroke-linecap="round"/>
+            <line x1="108" y1="31" x2="150" y2="31" stroke="var(--ink-3)" stroke-width="2" stroke-dasharray="2 6" stroke-linecap="round"/>
+            <path d="M168 31 C 182 17, 210 17, 224 31 C 210 45, 182 45, 168 31 Z" fill="none" stroke="var(--accent)" stroke-width="2"/>
+            <circle cx="196" cy="31" r="5.5" fill="var(--accent)"/>
+          </svg>
+          <span class="note" style="color:var(--ink-2)">Legal, financial, or reputational.</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 12 · RUN IT : the full template ============ -->
+  <section class="slide tall" data-ch="3">
+    <div class="wrap" style="max-width:900px">
+      <div class="kicker">Run it &middot; the template</div>
+      <div class="title" style="font-size:30px; margin-bottom:16px">The whole <span class="em">flight plan</span>.</div>
+
+      <div class="spec" style="padding:24px 34px 24px">
+        <span class="ptab">BRAKE PROMPT</span>
+        <div class="scroll" style="max-height:472px; padding-right:16px">
+          <div class="sbody" style="color:var(--ink); margin-bottom:15px">Run this task using the Task Plan below.</div>
+          <div class="sec"><div class="slbl" style="color:var(--accent)">Task</div><div class="sbody"><span class="var">[Describe the work you want done.]</span></div></div>
+          <div class="sec"><div class="slbl" style="color:var(--accent)">Inputs</div><div class="sbody"><span class="var">[Name the folders, files, apps, or sources to use.]</span></div></div>
+          <div class="sec"><div class="slbl" style="color:#5B9DF9">Destination</div><div class="sbody"><span class="var">[State exactly what to create or update, and where.]</span></div></div>
+          <div class="sec"><div class="slbl" style="color:#46C98E">Passing criteria</div><div class="sbody">1. <span class="var">[Yes-or-no criterion]</span><br>2. <span class="var">[Yes-or-no criterion]</span><br>3. <span class="var">[Yes-or-no criterion]</span><br>4. <span class="var">[Yes-or-no criterion]</span><br>5. <span class="var">[Yes-or-no criterion]</span></div></div>
+          <div class="sec"><div class="slbl" style="color:#A98BFA">Proof required</div><div class="sbody">&ndash; A coverage table of what you reviewed.<br>&ndash; An evidence table for the key claims.<br>&ndash; Anything skipped, with the reason.<br>&ndash; Assumptions or inferences, listed apart.<br>&ndash; Flag legal / financial / reputational points to review.<br>&ndash; A pass-fail checklist for every criterion.</div></div>
+          <div class="sec"><div class="slbl" style="color:#E0573F">Limits</div><div class="sbody">&ndash; Maximum attempts per criterion: <span class="var">[number]</span></div></div>
+          <div class="sec"><div class="slbl" style="color:#E0573F">Exit conditions</div><div class="sbody">&ndash; Stop and ask if required context is missing.<br>&ndash; Stop and explain if a criterion fails after <span class="var">[number]</span> tries.</div></div>
+          <div class="sec" style="margin-bottom:0"><div class="slbl" style="color:var(--ink)">Important</div><div class="sbody">Only call it complete when every criterion passes. If any fails, stop and tell me what failed and what you need.</div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 13 · RUN IT : when to use it ============ -->
+  <section class="slide" data-ch="3">
+    <div class="wrap center">
+      <div class="kicker center">When to create it</div>
+      <h1 style="margin-bottom:24px">When to create the <span class="em">brake</span>.</h1>
+
+      <svg viewBox="0 0 720 72" style="width:100%; max-width:680px; margin:0 auto 30px; display:block">
+        <text x="136" y="14" text-anchor="middle" font-family="Anonymous Pro" font-size="12.5" font-weight="700" letter-spacing="2" fill="var(--ink-3)">QUICK</text>
+        <text x="478" y="14" text-anchor="middle" font-family="Anonymous Pro" font-size="12.5" font-weight="700" letter-spacing="2" fill="var(--accent)">LONG RUN</text>
+        <rect x="20" y="28" width="232" height="10" rx="5" fill="var(--ink-3)" opacity=".4"/>
+        <rect x="252" y="28" width="448" height="10" rx="5" fill="var(--accent)"/>
+        <line x1="252" y1="20" x2="252" y2="46" stroke="var(--ink)" stroke-width="1.6"/>
+        <text x="252" y="64" text-anchor="middle" font-family="Anonymous Pro" font-size="11.5" font-weight="700" letter-spacing="1.5" fill="var(--ink-2)">~15 MIN</text>
+      </svg>
+
+      <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:13px; max-width:840px; margin:0 auto">
+        <div class="panel row" style="padding:14px 16px; gap:13px; align-items:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg><span class="cr" style="color:var(--ink)">A folder of contracts</span></div>
+        <div class="panel row" style="padding:14px 16px; gap:13px; align-items:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L20 18l-2 4a16 16 0 0 1-13-13z"/></svg><span class="cr" style="color:var(--ink)">A month of calls</span></div>
+        <div class="panel row" style="padding:14px 16px; gap:13px; align-items:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H8l-4 4z"/><line x1="8" y1="10" x2="16" y2="10"/></svg><span class="cr" style="color:var(--ink)">Transcripts &rarr; drafts</span></div>
+        <div class="panel row" style="padding:14px 16px; gap:13px; align-items:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="10" y1="4" x2="10" y2="20"/></svg><span class="cr" style="color:var(--ink)">Clean a spreadsheet</span></div>
+        <div class="panel row" style="padding:14px 16px; gap:13px; align-items:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="16" y1="16" x2="21" y2="21"/></svg><span class="cr" style="color:var(--ink)">Research competitors</span></div>
+        <div class="panel row" style="padding:14px 16px; gap:13px; align-items:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="9" y1="12" x2="15" y2="12"/></svg><span class="cr" style="color:var(--ink)">A batch of invoices</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 14 · RUN IT : the common mistake ============ -->
+  <section class="slide" data-ch="3">
+    <div class="wrap">
+      <div class="kicker">The common mistake</div>
+      <div class="title" style="margin-bottom:36px">Bigger task, <span class="em">tighter</span> rules.</div>
+
+      <svg viewBox="0 0 860 270" style="width:100%; max-width:836px; display:block">
+        <defs>
+          <marker id="ad" markerWidth="12" markerHeight="12" refX="7" refY="5" orient="auto"><path d="M1,1 L9,5 L1,9" fill="none" stroke="var(--ink-3)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></marker>
+        </defs>
+        <!-- LANE A : more freedom -> drifts off course -->
+        <text x="60" y="44" font-family="Anonymous Pro" font-size="12.5" font-weight="700" letter-spacing="1.8" fill="var(--ink-3)">MORE FREEDOM</text>
+        <circle cx="150" cy="86" r="5.5" fill="var(--ink-3)"/>
+        <path d="M150 86 C 300 84, 420 74, 520 58 C 620 42, 700 30, 770 22" fill="none" stroke="var(--ink-3)" stroke-width="2.4" stroke-dasharray="2 8" stroke-linecap="round" marker-end="url(#ad)"/>
+        <text x="706" y="78" text-anchor="end" font-family="Anonymous Pro" font-size="13" font-weight="700" letter-spacing=".5" fill="var(--ink-3)">drifts off course &#10007;</text>
+        <!-- divider -->
+        <line x1="60" y1="146" x2="800" y2="146" stroke="var(--line-2)" stroke-width="1"/>
+        <!-- LANE B : guardrails -> stays on course -->
+        <text x="60" y="184" font-family="Anonymous Pro" font-size="12.5" font-weight="700" letter-spacing="1.8" fill="var(--accent)">GUARDRAILS</text>
+        <line x1="150" y1="208" x2="700" y2="208" stroke="var(--accent)" stroke-width="2" opacity=".45"/>
+        <line x1="150" y1="268" x2="700" y2="268" stroke="var(--accent)" stroke-width="2" opacity=".45"/>
+        <path d="M160 238 C 232 214, 300 262, 380 238 C 452 214, 520 262, 600 238 C 636 226, 660 238, 686 238" fill="none" stroke="var(--accent)" stroke-width="3.2" stroke-linecap="round"/>
+        <path d="M683 231 L701 238 L683 245 Z" fill="var(--accent)"/>
+        <line x1="712" y1="200" x2="712" y2="276" stroke="var(--accent)" stroke-width="3"/>
+        <text x="724" y="243" font-family="Anonymous Pro" font-size="12.5" font-weight="700" letter-spacing="1" fill="var(--accent)">DONE</text>
+      </svg>
+    </div>
+  </section>
+
+  <!-- ============ 15 · RECAP ============ -->
+  <section class="slide recap" data-ch="4">
+    <div class="wrap">
+      <div class="kicker">The bottom line</div>
+      <h1 style="margin-bottom:48px">Know when to <span class="em">stop</span>.</h1>
+
+      <div class="col" style="gap:30px">
+        <div class="row fade" data-s="1" style="gap:20px; align-items:center"><span class="rt"></span><span class="rtx">Long runs are easy to mess up &mdash; silently</span></div>
+        <div class="row fade" data-s="2" style="gap:20px; align-items:center"><span class="rt"></span><span class="rtx">Let AI design the four brakes: <span style="color:#5B9DF9">destination</span> &middot; <span style="color:#46C98E">pass</span> &middot; <span style="color:#A98BFA">proof</span> &middot; <span style="color:#E0573F">stop</span></span></div>
+      </div>
+    </div>
+  </section>
+
+
+
+</div>
+
+<script>
+/* ---------- chapters: accent + short nav label ---------- */
+const ACC = ['#E0A93C','#EC6A9B','#5B9DF9','#D9A441','#DBC9A0'];
+const NAV = ['No Brakes','Plan First','The Four','Run It','Recap'];
+
+const stage  = document.getElementById('stage');
+const slides = [...document.querySelectorAll('.slide')];
+const navEl  = document.getElementById('nav');
+const cnum   = document.getElementById('cnum');
+document.getElementById('ctot').textContent = slides.length;
+
+/* per-slide accent: explicit data-acc wins, else chapter accent */
+slides.forEach(s=>{
+  s.style.setProperty('--accent', s.dataset.acc || ACC[+s.dataset.ch]);
+});
+
+/* build nav */
+NAV.forEach(label=>{
+  const item = document.createElement('div');
+  item.className = 'nitem';
+  item.innerHTML = `<span class="ndot"></span><span class="nlabel">${label}</span>`;
+  navEl.appendChild(item);
+});
+const navItems = [...navEl.children];
+navItems.forEach((it,i)=> it.addEventListener('click', ()=> jumpChapter(i)));
+
+/* ---------- sizing: fill viewport, no letterbox ---------- */
+function size(){
+  const vw = innerWidth, vh = innerHeight;
+  const W  = Math.max(1200, Math.min(1640, Math.round(720*vw/vh)));
+  stage.style.width = W+'px';
+  stage.style.transform = `translate(-50%,-50%) scale(${Math.min(vw/W, vh/720)})`;
+}
+addEventListener('resize', size); size();
+
+/* ---------- engine ---------- */
+let ci = 0, si = 0, selfHash = false;
+
+const maxStep = sl => {
+  const f = [...sl.querySelectorAll('.fade')].map(e=>+e.dataset.s);
+  return f.length ? Math.max(...f) : 0;
+};
+function applyReveal(sl){
+  const recap = sl.classList.contains('recap');
+  sl.querySelectorAll('.fade').forEach(f=>{
+    const s = +f.dataset.s;
+    f.classList.toggle('on', s <= si);
+    if (recap) f.classList.toggle('cur', s === si);
+  });
+}
+function redrawCurves(sl){
+  sl.querySelectorAll('.draw').forEach(p=>{
+    const L = p.getTotalLength();
+    p.style.transition='none'; p.style.strokeDasharray=L; p.style.strokeDashoffset=L;
+    p.getBoundingClientRect();
+    p.style.transition='stroke-dashoffset 1.15s cubic-bezier(.4,0,.15,1)';
+    p.style.strokeDashoffset=0;
+  });
+}
+function show(n, dir){
+  ci = (n + slides.length) % slides.length;
+  const sl = slides[ci];
+  si = dir < 0 ? maxStep(sl) : 0;
+
+  slides.forEach((s,k)=> s.classList.toggle('active', k===ci));
+  applyReveal(sl); redrawCurves(sl);
+
+  const ch = +sl.dataset.ch;
+  navItems.forEach((it,k)=>{
+    it.classList.toggle('done',   k <  ch);
+    it.classList.toggle('active', k === ch);
+    it.classList.toggle('todo',   k >  ch);
+  });
+  navItems[ch].style.color = getComputedStyle(sl).getPropertyValue('--accent').trim();
+
+  cnum.textContent = String(ci+1).padStart(2,'0');
+  const h = '#'+(ci+1);
+  if (location.hash !== h){ selfHash = true; location.hash = h; }
+}
+function next(){
+  if (si < maxStep(slides[ci])){ si++; applyReveal(slides[ci]); }
+  else if (ci < slides.length-1) show(ci+1, 1);
+}
+function prev(){
+  if (si > 0){ si--; applyReveal(slides[ci]); }
+  else if (ci > 0) show(ci-1, -1);
+}
+function jumpChapter(ch){
+  const t = slides.findIndex(s=>+s.dataset.ch===ch);
+  if (t>=0) show(t,1);
+}
+addEventListener('keydown', e=>{
+  if (e.key==='ArrowRight'||e.key==='PageDown'||e.key===' '){ e.preventDefault(); next(); }
+  else if (e.key==='ArrowLeft'||e.key==='PageUp'){ e.preventDefault(); prev(); }
+  else if (e.key==='Home'){ e.preventDefault(); show(0,1); }
+  else if (e.key==='End'){ e.preventDefault(); show(slides.length-1,1); }
+});
+
+/* hash jump (deep links + verification): #7 or #7.2 */
+function fromHash(){
+  const m=(location.hash||'').replace('#','').split('.');
+  const p=parseInt(m[0],10);
+  if(!isNaN(p)){ show(p-1,1); if(m[1]){ si=Math.min(+m[1],maxStep(slides[ci])); applyReveal(slides[ci]); } }
+  else show(0,1);
+}
+addEventListener('hashchange', ()=>{ if(selfHash){ selfHash=false; return; } fromHash(); });
+fromHash();
+</script>
+</body>
+</html>
